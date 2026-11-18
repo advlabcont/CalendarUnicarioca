@@ -107,7 +107,7 @@ export const OFFICIAL_TURMAS: Turma[] = [
     displayDate: "Terça-feira, 08 de Dezembro de 2026",
     timeRange: "19h00 às 21h40 (de 20 em 20 min)",
     intervalMinutes: 20,
-    location: "UniCarioca • Auditório Principal",
+    location: "Remoto, via Teams, no link das aulas da turma",
     description: "Apresentação dos projetos práticos do Desafio 2 em Gestão Financeira."
   },
   {
@@ -119,7 +119,7 @@ export const OFFICIAL_TURMAS: Turma[] = [
     displayDate: "Terça-feira, 15 de Dezembro de 2026",
     timeRange: "19h00 às 21h40 (de 20 em 20 min)",
     intervalMinutes: 20,
-    location: "UniCarioca • Sala de Inovação & IA",
+    location: "Remoto, via Teams, no link das aulas da turma",
     description: "Apresentação dos projetos do Desafio 1: Práticas em Gestão e Impactos da IA."
   },
   {
@@ -131,7 +131,7 @@ export const OFFICIAL_TURMAS: Turma[] = [
     displayDate: "Quinta-feira, 10 de Dezembro de 2026",
     timeRange: "19h00 às 21h40 (de 20 em 20 min)",
     intervalMinutes: 20,
-    location: "UniCarioca • Sala de Inovação & IA",
+    location: "Remoto, via Teams, no link das aulas da turma",
     description: "Apresentação dos projetos do Desafio 1: Práticas em Gestão e Impactos da IA."
   },
   {
@@ -143,7 +143,7 @@ export const OFFICIAL_TURMAS: Turma[] = [
     displayDate: "Quinta-feira, 10 de Dezembro de 2026 (Manhã)",
     timeRange: "09h00 às 10h00 (de 15 em 15 min)",
     intervalMinutes: 15,
-    location: "UniCarioca • Laboratório de Finanças",
+    location: "Remoto, via Teams, no link das aulas da turma",
     description: "Apresentação das bancas dos Projetos de Extensão em Valuation."
   },
   {
@@ -155,7 +155,7 @@ export const OFFICIAL_TURMAS: Turma[] = [
     displayDate: "Sexta-feira, 11 de Dezembro de 2026 (Manhã)",
     timeRange: "10h00 às 11h00 (de 15 em 15 min)",
     intervalMinutes: 15,
-    location: "UniCarioca • Sala Multimídia",
+    location: "Remoto, via Teams, no link das aulas da turma",
     description: "Apresentação dos projetos de extensão focados em Processos Gerenciais."
   }
 ];
@@ -202,7 +202,7 @@ export const DEFAULT_SLOTS: Slot[] = [
 export const DEFAULT_EVENT_CONFIG: EventConfig = {
   title: "Agendamento de Apresentações Acadêmicas",
   date: "Dezembro de 2026",
-  location: "UniCarioca • Auditório & Salas",
+  location: "Remoto, via Teams, no link das aulas da turma",
   course: "Projetos de Extensão & Desafios 2026/2",
   duration: "20 min / 15 min conforme turma",
   instructions: "Selecione a sua turma abaixo, escolha um horário disponível, insira o título do projeto, nome e matrícula dos integrantes e o material da apresentação."

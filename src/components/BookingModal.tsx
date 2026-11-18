@@ -229,25 +229,30 @@ export default function BookingModal({ slotId, slotTime, turma, onClose, onConfi
       doc.text(`Turma: ${turma?.code || "Geral"} - ${turma?.shortName || ""}`, 10, 44);
       doc.text(`Data: ${turma?.displayDate || "Dezembro/2026"}`, 10, 49);
       doc.text(`Horario: ${slotTime}`, 10, 54);
-      doc.text(`Local: ${turma?.location || "UniCarioca"}`, 10, 59);
+      const localText = `Local: ${turma?.location || "Remoto, via Teams, no link das aulas da turma"}`;
+      const splitLocal = doc.splitTextToSize(localText, 85);
+      doc.text(splitLocal, 10, 59);
 
+      let yOffset = 59 + (splitLocal.length * 4) + 1;
       doc.setDrawColor(223, 228, 238);
-      doc.line(10, 62, 95, 62);
+      doc.line(10, yOffset, 95, yOffset);
 
       // Project Title
+      yOffset += 5;
       doc.setFont("helvetica", "bold");
       doc.setFontSize(8.5);
       doc.setTextColor(10, 23, 51);
-      doc.text("Tema / Projeto:", 10, 67);
+      doc.text("Tema / Projeto:", 10, yOffset);
 
+      yOffset += 4;
       doc.setFont("helvetica", "normal");
       doc.setFontSize(7.5);
       doc.setTextColor(52, 65, 94);
       const splitTitle = doc.splitTextToSize(projectTitle, 85);
-      doc.text(splitTitle, 10, 71);
+      doc.text(splitTitle, 10, yOffset);
 
       // Members List (Nome + Matricula)
-      let yOffset = 71 + (splitTitle.length * 4);
+      yOffset = yOffset + (splitTitle.length * 4);
       doc.setFont("helvetica", "bold");
       doc.setFontSize(8);
       doc.setTextColor(10, 23, 51);
@@ -260,7 +265,7 @@ export default function BookingModal({ slotId, slotTime, turma, onClose, onConfi
 
       const validMembers = membersList.filter(m => m.name.trim() !== "");
       validMembers.forEach((m, idx) => {
-        if (yOffset < 112) {
+        if (yOffset < 110) {
           doc.text(`${idx + 1}. ${m.name.trim()} - Matr: ${m.matricula.trim()}`, 10, yOffset);
           yOffset += 3.5;
         }
@@ -372,6 +377,7 @@ export default function BookingModal({ slotId, slotTime, turma, onClose, onConfi
             <p><strong>Turma:</strong> {turma?.code} • {turma?.shortName}</p>
             <p><strong>Data:</strong> {turma?.displayDate}</p>
             <p><strong>Horário:</strong> {slotTime}</p>
+            <p><strong>Local:</strong> {turma?.location || "Remoto, via Teams, no link das aulas da turma"}</p>
             <p><strong>Projeto:</strong> {projectTitle}</p>
             <div>
               <strong>Integrantes ({validMembers.length}):</strong>

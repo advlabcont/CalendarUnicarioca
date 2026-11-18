@@ -320,12 +320,12 @@ export default function CoverPage({ onSelectTurma, onEnter, onTeacherLoginClick 
                           <span className="text-white font-medium">{featuredTurma.timeRange}</span>
                         </div>
 
-                        <div className="flex items-center justify-between">
-                          <span className="flex items-center gap-1.5">
+                        <div className="flex items-start justify-between gap-3">
+                          <span className="flex items-center gap-1.5 flex-shrink-0">
                             <MapPin className="w-4 h-4 text-[#CBD4E8]" />
                             Local do Evento:
                           </span>
-                          <span className="text-white">{featuredTurma.location}</span>
+                          <span className="text-white text-right">{featuredTurma.location}</span>
                         </div>
 
                         <div className="flex items-center justify-between">

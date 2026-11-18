@@ -13,7 +13,8 @@ import {
   FileCheck,
   Key,
   Trash2,
-  AlertTriangle
+  AlertTriangle,
+  MapPin
 } from "lucide-react";
 import { Booking, EventConfig } from "../firebase";
 import { jsPDF } from "jspdf";
@@ -33,7 +34,7 @@ export default function StudentTicketModal({ booking, onClose, onCancelBooking }
   const protocol = booking.protocol || `UNI-${booking.turmaCode || "2026"}-${cleanId.slice(-4)}-${booking.createdAt.toString().slice(-4)}`;
 
   const handleCopy = () => {
-    const text = `📋 COMPROVANTE OFICIAL • UniCarioca 2026/2\nProtocolo: ${protocol}\nTurma: ${booking.turmaCode || ""} - ${booking.turmaName || ""}\nData: ${booking.presentationDate || ""}\nHorário: ${booking.slot}\nProjeto: ${booking.projectTitle}\nIntegrantes:\n${booking.members}${booking.cancelPassword ? `\nSenha de Cancelamento: ${booking.cancelPassword}` : ""}${booking.presentationLink ? `\nApresentação: ${booking.presentationLink}` : ""}`;
+    const text = `📋 COMPROVANTE OFICIAL • UniCarioca 2026/2\nProtocolo: ${protocol}\nTurma: ${booking.turmaCode || ""} - ${booking.turmaName || ""}\nData: ${booking.presentationDate || ""}\nHorário: ${booking.slot}\nLocal: Remoto, via Teams, no link das aulas da turma\nProjeto: ${booking.projectTitle}\nIntegrantes:\n${booking.members}${booking.cancelPassword ? `\nSenha de Cancelamento: ${booking.cancelPassword}` : ""}${booking.presentationLink ? `\nApresentação: ${booking.presentationLink}` : ""}`;
     navigator.clipboard.writeText(text);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
@@ -78,22 +79,28 @@ export default function StudentTicketModal({ booking, onClose, onCancelBooking }
       doc.text(`Turma: ${booking.turmaCode || "Cadastrada"}`, 10, 44);
       doc.text(`Data: ${booking.presentationDate || "Dezembro/2026"}`, 10, 49);
       doc.text(`Horario: ${booking.slot}`, 10, 54);
+      const localText = "Local: Remoto, via Teams, no link das aulas da turma";
+      const splitLocal = doc.splitTextToSize(localText, 85);
+      doc.text(splitLocal, 10, 59);
 
+      let yOffset = 59 + (splitLocal.length * 4) + 1;
       doc.setDrawColor(223, 228, 238);
-      doc.line(10, 59, 95, 59);
+      doc.line(10, yOffset, 95, yOffset);
 
+      yOffset += 5;
       doc.setFont("helvetica", "bold");
       doc.setFontSize(9);
       doc.setTextColor(10, 23, 51);
-      doc.text("Projeto / Tema:", 10, 65);
+      doc.text("Projeto / Tema:", 10, yOffset);
 
+      yOffset += 4.5;
       doc.setFont("helvetica", "normal");
       doc.setFontSize(8);
       doc.setTextColor(52, 65, 94);
       const splitTitle = doc.splitTextToSize(booking.projectTitle, 85);
-      doc.text(splitTitle, 10, 70);
+      doc.text(splitTitle, 10, yOffset);
 
-      let yOffset = 70 + (splitTitle.length * 4.5);
+      yOffset = yOffset + (splitTitle.length * 4.5);
       doc.setFont("helvetica", "bold");
       doc.setFontSize(8.5);
       doc.setTextColor(10, 23, 51);
@@ -106,7 +113,7 @@ export default function StudentTicketModal({ booking, onClose, onCancelBooking }
 
       if (booking.membersList && booking.membersList.length > 0) {
         booking.membersList.forEach((m, idx) => {
-          if (yOffset < 114) {
+          if (yOffset < 110) {
             doc.text(`${idx + 1}. ${m.name} (Matr: ${m.matricula})`, 10, yOffset);
             yOffset += 4;
           }
@@ -227,6 +234,11 @@ export default function StudentTicketModal({ booking, onClose, onCancelBooking }
                   <span><strong>Data:</strong> {booking.presentationDate}</span>
                 </div>
               )}
+
+              <div className="flex items-start gap-2">
+                <MapPin className="w-3.5 h-3.5 text-[#D0201A] flex-shrink-0 mt-0.5" />
+                <span><strong>Local:</strong> Remoto, via Teams, no link das aulas da turma</span>
+              </div>
 
               {/* Members List with Matrícula */}
               <div className="space-y-1">
