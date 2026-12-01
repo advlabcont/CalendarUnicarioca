@@ -1,8 +1,7 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { 
   X, 
   Calendar, 
-  Clock, 
   Users, 
   Download, 
   Copy, 
@@ -14,10 +13,17 @@ import {
   Key,
   Trash2,
   AlertTriangle,
-  MapPin
+  MapPin,
+  Printer,
+  Eye
 } from "lucide-react";
 import { Booking, EventConfig } from "../firebase";
-import { jsPDF } from "jspdf";
+import {
+  createReceiptPdfAsset,
+  triggerSyncPdfDownload,
+  DEFAULT_REMOTE_LOCATION,
+  type GeneratedPdfAsset
+} from "../utils/receiptPdf";
 
 interface StudentTicketModalProps {
   booking: Booking;
@@ -29,152 +35,78 @@ interface StudentTicketModalProps {
 export default function StudentTicketModal({ booking, onClose, onCancelBooking }: StudentTicketModalProps) {
   const [copied, setCopied] = useState(false);
   const [copiedPwd, setCopiedPwd] = useState(false);
+  const [pdfAsset, setPdfAsset] = useState<GeneratedPdfAsset | null>(null);
+  const [pdfStatus, setPdfStatus] = useState<"idle" | "downloaded" | "error">("idle");
+  const [pdfError, setPdfError] = useState("");
+  const [showPdfPreview, setShowPdfPreview] = useState(false);
 
-  const cleanId = booking.id.replace(/[^a-zA-Z0-9]/g, "");
-  const protocol = booking.protocol || `UNI-${booking.turmaCode || "2026"}-${cleanId.slice(-4)}-${booking.createdAt.toString().slice(-4)}`;
+  const cleanId = (booking.id || "0000").replace(/[^a-zA-Z0-9]/g, "");
+  const createdSuffix = String(booking.createdAt || Date.now()).slice(-4);
+  const protocol = booking.protocol || `UNI-${booking.turmaCode || "2026"}-${cleanId.slice(-4)}-${createdSuffix}`;
 
   const handleCopy = () => {
-    const text = `📋 COMPROVANTE OFICIAL • UniCarioca 2026/2\nProtocolo: ${protocol}\nTurma: ${booking.turmaCode || ""} - ${booking.turmaName || ""}\nData: ${booking.presentationDate || ""}\nHorário: ${booking.slot}\nLocal: Remoto, via Teams, no link das aulas da turma\nProjeto: ${booking.projectTitle}\nIntegrantes:\n${booking.members}${booking.cancelPassword ? `\nSenha de Cancelamento: ${booking.cancelPassword}` : ""}${booking.presentationLink ? `\nApresentação: ${booking.presentationLink}` : ""}`;
+    const text = `COMPROVANTE OFICIAL • UniCarioca 2026/2\nProtocolo: ${protocol}\nTurma: ${booking.turmaCode || ""} - ${booking.turmaName || ""}\nData: ${booking.presentationDate || ""}\nHorário: ${booking.slot}\nLocal: ${DEFAULT_REMOTE_LOCATION}\nProjeto: ${booking.projectTitle}\nIntegrantes:\n${booking.members}${booking.cancelPassword ? `\nSenha de Cancelamento: ${booking.cancelPassword}` : ""}${booking.presentationLink ? `\nApresentação: ${booking.presentationLink}` : ""}`;
     navigator.clipboard.writeText(text);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const handleDownloadTicketPDF = () => {
+  const buildPdfData = () => ({
+    protocol,
+    turmaCode: booking.turmaCode || "Cadastrada",
+    turmaName: booking.turmaName || "",
+    displayDate: booking.presentationDate || "Dezembro/2026",
+    slotTime: booking.slot || "-",
+    location: DEFAULT_REMOTE_LOCATION,
+    projectTitle: booking.projectTitle || "",
+    membersList: booking.membersList,
+    membersText: booking.members || "",
+    cancelPassword: booking.cancelPassword || "",
+    presentationLink: booking.presentationLink || "",
+    presentationFileName: booking.presentationFileName || ""
+  });
+
+  useEffect(() => {
+    let createdAsset: GeneratedPdfAsset | null = null;
     try {
-      const doc = new jsPDF({
-        orientation: "portrait",
-        unit: "mm",
-        format: [105, 148] // A6 Ticket format
-      });
-
-      // UniCarioca Navy Header (#0A1733)
-      doc.setFillColor(10, 23, 51);
-      doc.rect(0, 0, 105, 30, "F");
-
-      // Red Stripe Accent (#D0201A)
-      doc.setFillColor(208, 32, 26);
-      doc.rect(0, 0, 105, 3.5, "F");
-
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(13);
-      doc.setTextColor(255, 255, 255);
-      doc.text("UniCarioca - 2026/2", 10, 14);
-
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(8.5);
-      doc.setTextColor(203, 212, 232);
-      doc.text("Comprovante Oficial de Agendamento", 10, 20);
-      doc.text(`Protocolo: ${protocol}`, 10, 25);
-
-      // Section Data
-      doc.setTextColor(10, 23, 51);
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(9.5);
-      doc.text("DADOS DA APRESENTACAO:", 10, 38);
-
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(8);
-      doc.setTextColor(52, 65, 94);
-      doc.text(`Turma: ${booking.turmaCode || "Cadastrada"}`, 10, 44);
-      doc.text(`Data: ${booking.presentationDate || "Dezembro/2026"}`, 10, 49);
-      doc.text(`Horario: ${booking.slot}`, 10, 54);
-      const localText = "Local: Remoto, via Teams, no link das aulas da turma";
-      const splitLocal = doc.splitTextToSize(localText, 85);
-      doc.text(splitLocal, 10, 59);
-
-      let yOffset = 59 + (splitLocal.length * 4) + 1;
-      doc.setDrawColor(223, 228, 238);
-      doc.line(10, yOffset, 95, yOffset);
-
-      yOffset += 5;
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(9);
-      doc.setTextColor(10, 23, 51);
-      doc.text("Projeto / Tema:", 10, yOffset);
-
-      yOffset += 4.5;
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(8);
-      doc.setTextColor(52, 65, 94);
-      const splitTitle = doc.splitTextToSize(booking.projectTitle, 85);
-      doc.text(splitTitle, 10, yOffset);
-
-      yOffset = yOffset + (splitTitle.length * 4.5);
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(8.5);
-      doc.setTextColor(10, 23, 51);
-      doc.text("Integrantes da Equipe:", 10, yOffset + 2);
-
-      yOffset += 6;
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(7.5);
-      doc.setTextColor(102, 114, 140);
-
-      if (booking.membersList && booking.membersList.length > 0) {
-        booking.membersList.forEach((m, idx) => {
-          if (yOffset < 110) {
-            doc.text(`${idx + 1}. ${m.name} (Matr: ${m.matricula})`, 10, yOffset);
-            yOffset += 4;
-          }
-        });
-      } else {
-        const splitMembers = doc.splitTextToSize(booking.members, 85);
-        doc.text(splitMembers, 10, yOffset);
-        yOffset += splitMembers.length * 4;
-      }
-
-      // Cancellation password in PDF
-      if (booking.cancelPassword) {
-        yOffset += 2;
-        doc.setFillColor(254, 242, 242);
-        doc.roundedRect(10, yOffset, 85, 12, 2, 2, "F");
-        doc.setDrawColor(208, 32, 26);
-        doc.roundedRect(10, yOffset, 85, 12, 2, 2, "D");
-
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(7);
-        doc.setTextColor(163, 20, 15);
-        doc.text("SENHA PARA CANCELAMENTO:", 13, yOffset + 4.5);
-
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(10.5);
-        doc.setTextColor(208, 32, 26);
-        doc.text(booking.cancelPassword, 13, yOffset + 9.5);
-        yOffset += 15;
-      }
-
-      if (booking.presentationLink || booking.presentationFileName) {
-        yOffset += 2;
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(8);
-        doc.setTextColor(208, 32, 26);
-        doc.text("Apresentacao:", 10, yOffset);
-        doc.setFont("helvetica", "normal");
-        doc.setFontSize(7);
-        doc.setTextColor(102, 114, 140);
-        const pres = booking.presentationLink || `Arquivo: ${booking.presentationFileName}`;
-        doc.text(doc.splitTextToSize(pres, 85), 10, yOffset + 4);
-      }
-
-      // Footer
-      doc.setFontSize(7);
-      doc.setTextColor(163, 20, 15);
-      doc.text("Apresente-se com 15 minutos de antecedencia ao seu horario.", 10, 140);
-      doc.setTextColor(102, 114, 140);
-      doc.setFontSize(6.5);
-      doc.text("Criado por Anderson Vieira (@anderson.vieira.contabil)", 10, 144);
-
-      doc.save(`Comprovante_${protocol}.pdf`);
+      createdAsset = createReceiptPdfAsset(buildPdfData());
+      setPdfAsset(createdAsset);
+      setPdfError("");
     } catch (err) {
-      console.error(err);
-      alert("Erro ao gerar PDF do comprovante.");
+      console.error("Erro ao preparar PDF do comprovante:", err);
+      setPdfAsset(null);
+      setPdfError("Não foi possível preparar o arquivo PDF automaticamente. Use a opção Imprimir / Salvar PDF abaixo.");
+    }
+
+    return () => {
+      if (createdAsset?.blobUrl) {
+        URL.revokeObjectURL(createdAsset.blobUrl);
+      }
+    };
+  }, [booking, protocol]);
+
+  const handleDownloadTicketClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    try {
+      setPdfError("");
+      if (!pdfAsset) {
+        e.preventDefault();
+        const asset = createReceiptPdfAsset(buildPdfData());
+        setPdfAsset(asset);
+        triggerSyncPdfDownload(asset.blobUrl, asset.filename);
+      }
+      setPdfStatus("downloaded");
+      setTimeout(() => setPdfStatus("idle"), 5000);
+    } catch (err) {
+      e.preventDefault();
+      console.error("Erro ao baixar PDF do comprovante:", err);
+      setPdfStatus("error");
+      setPdfError("Não foi possível iniciar o download do PDF. Utilize a opção Imprimir / Salvar PDF abaixo.");
     }
   };
 
   return (
-    <div className="fixed inset-0 bg-[#0A1733]/70 backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto font-sans animate-fade-in">
-      <div className="bg-white rounded-2xl border border-[#DFE4EE] shadow-2xl max-w-md w-full overflow-hidden relative my-6">
+    <div className="fixed inset-0 bg-[#0A1733]/70 backdrop-blur-sm flex items-start sm:items-center justify-center p-4 z-50 overflow-y-auto font-sans animate-fade-in">
+      <div className="bg-white rounded-2xl border border-[#DFE4EE] shadow-2xl max-w-md w-full overflow-hidden relative my-auto receipt-printable">
         
         {/* Ticket Top Ribbon */}
         <div className="bg-[#0A1733] text-white p-6 relative border-b-2 border-[#D0201A]">
@@ -330,20 +262,69 @@ export default function StudentTicketModal({ booking, onClose, onCancelBooking }
             </div>
           )}
 
+          {pdfStatus === "downloaded" && (
+            <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-medium flex items-center justify-center gap-1.5 no-print">
+              <Check className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+              <span>Download do PDF iniciado! Confira a pasta de Downloads.</span>
+            </div>
+          )}
+
+          {pdfError && (
+            <div className="p-2.5 rounded-xl bg-[#FDECEA] border border-[#D0201A]/30 text-[#A3140F] text-[11px] font-medium flex items-center gap-1.5 no-print">
+              <AlertTriangle className="w-3.5 h-3.5 text-[#D0201A] flex-shrink-0" />
+              <span>{pdfError}</span>
+            </div>
+          )}
+
+          {showPdfPreview && pdfAsset && (
+            <div className="rounded-xl overflow-hidden border border-[#DFE4EE] bg-[#F3F5FA] no-print">
+              <iframe
+                src={pdfAsset.blobUrl}
+                title="Pré-visualização do Comprovante PDF"
+                className="w-full h-64 bg-white"
+              />
+            </div>
+          )}
+
           {/* Action Buttons */}
-          <div className="space-y-2">
-            <button
-              onClick={handleDownloadTicketPDF}
-              className="w-full btn-pill-red text-xs py-3 shadow-md"
+          <div className="space-y-2 no-print">
+            <a
+              href={pdfAsset?.blobUrl || "#"}
+              download={pdfAsset?.filename || `Comprovante_${protocol}.pdf`}
+              onClick={handleDownloadTicketClick}
+              className="w-full btn-pill-red text-xs py-3 shadow-md cursor-pointer"
               id="download-ticket-pdf-btn"
             >
               <Download className="w-4 h-4" />
               Baixar Comprovante em PDF
-            </button>
+            </a>
+
+            <div className="grid grid-cols-2 gap-2">
+              {pdfAsset && (
+                <button
+                  type="button"
+                  onClick={() => setShowPdfPreview((prev) => !prev)}
+                  className="btn-pill-outline text-[11px] py-2 px-3 cursor-pointer"
+                >
+                  <Eye className="w-3.5 h-3.5 text-[#0A1733]" />
+                  <span>{showPdfPreview ? "Ocultar PDF" : "Visualizar PDF"}</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className={`btn-pill-outline text-[11px] py-2 px-3 cursor-pointer ${!pdfAsset ? "col-span-2" : ""}`}
+              >
+                <Printer className="w-3.5 h-3.5 text-[#D0201A]" />
+                <span>Imprimir / Salvar PDF</span>
+              </button>
+            </div>
 
             <button
+              type="button"
               onClick={handleCopy}
-              className="w-full btn-pill-outline text-xs py-2.5"
+              className="w-full btn-pill-outline text-xs py-2.5 cursor-pointer"
             >
               {copied ? <Check className="w-4 h-4 text-[#D0201A]" /> : <Copy className="w-4 h-4 text-[#66728C]" />}
               {copied ? "Dados Copiados!" : "Copiar Dados da Inscrição"}
