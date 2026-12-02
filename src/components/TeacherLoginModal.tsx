@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Lock, Eye, EyeOff, ShieldCheck, X, AlertCircle, KeyRound } from "lucide-react";
-import { getTeacherPassword } from "../firebase";
+import { getTeacherPassword, safeStorageSet } from "../firebase";
 import UniCariocaLogo from "./UniCariocaLogo";
 
 interface TeacherLoginModalProps {
@@ -29,7 +29,7 @@ export default function TeacherLoginModal({ isOpen, onClose, onSuccess }: Teache
 
       if (trimmed === stored || (stored === "senha" && trimmed === "senha")) {
         if (rememberSession) {
-          localStorage.setItem("unicarioca_teacher_auth", "true");
+          safeStorageSet("unicarioca_teacher_auth", "true", "session");
         }
         onSuccess();
       } else {

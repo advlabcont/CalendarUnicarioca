@@ -13,7 +13,7 @@ export default defineConfig(() => {
       },
     },
     optimizeDeps: {
-      include: ['firebase/app', 'firebase/firestore'],
+      include: ['firebase/app', 'firebase/firestore', 'jspdf'],
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.

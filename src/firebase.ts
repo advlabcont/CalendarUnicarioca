@@ -214,6 +214,40 @@ const CONFIG_COLLECTION = "config";
 const CONFIG_TEACHER_DOC = "teacher";
 const CONFIG_EVENT_DOC = "eventSettings";
 
+// Safe storage helpers to prevent QuotaExceededError / SecurityError in iframes or private mode
+export function safeStorageGet(key: string, storage: "local" | "session" = "local"): string | null {
+  try {
+    const target = storage === "session" ? window.sessionStorage : window.localStorage;
+    return target.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+export function safeStorageSet(key: string, value: string, storage: "local" | "session" = "local"): void {
+  try {
+    const target = storage === "session" ? window.sessionStorage : window.localStorage;
+    target.setItem(key, value);
+  } catch (err) {
+    console.warn(`Aviso ao salvar cache local (${key}):`, err);
+  }
+}
+
+export function safeStorageRemove(key: string, storage: "local" | "session" = "local"): void {
+  try {
+    const target = storage === "session" ? window.sessionStorage : window.localStorage;
+    target.removeItem(key);
+  } catch {
+    // Ignore restricted storage environments
+  }
+}
+
+// Strip heavy base64 PDF payloads before caching in localStorage (5MB browser quota)
+export function serializeBookingsForCache(bookings: Booking[]): string {
+  const lightweight = bookings.map(({ presentationFileData: _ignored, ...rest }) => rest);
+  return JSON.stringify(lightweight);
+}
+
 // Get all slots (seeded with the 5 turmas if empty)
 export async function getSlots(): Promise<Slot[]> {
   try {
@@ -228,20 +262,20 @@ export async function getSlots(): Promise<Slot[]> {
       for (const slot of DEFAULT_SLOTS) {
         await setDoc(doc(db, SLOTS_COLLECTION, slot.id), slot);
       }
-      localStorage.setItem("unicarioca_slots", JSON.stringify(DEFAULT_SLOTS));
+      safeStorageSet("unicarioca_slots", JSON.stringify(DEFAULT_SLOTS));
       return DEFAULT_SLOTS;
     }
 
     const sorted = slotsList.sort((a, b) => a.id.localeCompare(b.id));
-    localStorage.setItem("unicarioca_slots", JSON.stringify(sorted));
+    safeStorageSet("unicarioca_slots", JSON.stringify(sorted));
     return sorted;
   } catch (error) {
     console.warn("Erro ao buscar slots no Firestore, usando fallback local:", error);
-    const local = localStorage.getItem("unicarioca_slots");
+    const local = safeStorageGet("unicarioca_slots");
     if (local) {
       try {
         return JSON.parse(local) as Slot[];
-      } catch (e) {
+      } catch {
         return DEFAULT_SLOTS;
       }
     }
@@ -251,36 +285,37 @@ export async function getSlots(): Promise<Slot[]> {
 
 // Save a slot
 export async function saveSlot(slot: Slot): Promise<void> {
-  const local = localStorage.getItem("unicarioca_slots");
+  const local = safeStorageGet("unicarioca_slots");
   let slotsList: Slot[] = [];
   if (local) {
     try {
       slotsList = JSON.parse(local) as Slot[];
-    } catch (e) {
+    } catch {
       slotsList = [];
     }
   }
   slotsList = slotsList.filter((s) => s.id !== slot.id);
   slotsList.push(slot);
   slotsList.sort((a, b) => a.id.localeCompare(b.id));
-  localStorage.setItem("unicarioca_slots", JSON.stringify(slotsList));
+  safeStorageSet("unicarioca_slots", JSON.stringify(slotsList));
 
   try {
     const docRef = doc(db, SLOTS_COLLECTION, slot.id);
     await setDoc(docRef, slot);
   } catch (error) {
     console.error("Erro ao salvar slot no Firestore:", error);
+    throw error;
   }
 }
 
 // Delete a slot
 export async function deleteSlot(slotId: string): Promise<void> {
-  const local = localStorage.getItem("unicarioca_slots");
+  const local = safeStorageGet("unicarioca_slots");
   if (local) {
     try {
       let slotsList = JSON.parse(local) as Slot[];
       slotsList = slotsList.filter((s) => s.id !== slotId);
-      localStorage.setItem("unicarioca_slots", JSON.stringify(slotsList));
+      safeStorageSet("unicarioca_slots", JSON.stringify(slotsList));
     } catch (e) {
       console.error(e);
     }
@@ -293,6 +328,7 @@ export async function deleteSlot(slotId: string): Promise<void> {
     await deleteDoc(bookingRef);
   } catch (error) {
     console.error("Erro ao excluir slot no Firestore:", error);
+    throw error;
   }
 }
 
@@ -301,15 +337,15 @@ export async function resetDefaultTurmaSlots(): Promise<Slot[]> {
   for (const slot of DEFAULT_SLOTS) {
     await setDoc(doc(db, SLOTS_COLLECTION, slot.id), slot);
   }
-  localStorage.setItem("unicarioca_slots", JSON.stringify(DEFAULT_SLOTS));
+  safeStorageSet("unicarioca_slots", JSON.stringify(DEFAULT_SLOTS));
   return DEFAULT_SLOTS;
 }
 
 // Teacher Password Management
 export async function initializeTeacherPassword() {
   try {
-    if (!localStorage.getItem("unicarioca_teacher_password")) {
-      localStorage.setItem("unicarioca_teacher_password", "senha");
+    if (!safeStorageGet("unicarioca_teacher_password")) {
+      safeStorageSet("unicarioca_teacher_password", "senha");
     }
 
     const docRef = doc(db, CONFIG_COLLECTION, CONFIG_TEACHER_DOC);
@@ -318,7 +354,7 @@ export async function initializeTeacherPassword() {
       await setDoc(docRef, { password: "senha" });
     } else {
       const dbPwd = docSnap.data().password || "senha";
-      localStorage.setItem("unicarioca_teacher_password", dbPwd);
+      safeStorageSet("unicarioca_teacher_password", dbPwd);
     }
   } catch (error) {
     console.warn("Inicialização de senha em modo offline:", error);
@@ -331,18 +367,18 @@ export async function getTeacherPassword(): Promise<string> {
     const docSnap = await getDoc(docRef);
     if (docSnap.exists()) {
       const pwd = docSnap.data().password || "senha";
-      localStorage.setItem("unicarioca_teacher_password", pwd);
+      safeStorageSet("unicarioca_teacher_password", pwd);
       return pwd;
     }
   } catch (error) {
     console.warn("Erro ao buscar senha no Firestore, usando local:", error);
   }
-  return localStorage.getItem("unicarioca_teacher_password") || "senha";
+  return safeStorageGet("unicarioca_teacher_password") || "senha";
 }
 
 export async function updateTeacherPassword(newPassword: string): Promise<boolean> {
   try {
-    localStorage.setItem("unicarioca_teacher_password", newPassword);
+    safeStorageSet("unicarioca_teacher_password", newPassword);
     const docRef = doc(db, CONFIG_COLLECTION, CONFIG_TEACHER_DOC);
     await setDoc(docRef, { password: newPassword }, { merge: true });
     return true;
@@ -367,18 +403,18 @@ export async function getEventConfig(): Promise<EventConfig> {
         duration: data.duration || DEFAULT_EVENT_CONFIG.duration,
         instructions: data.instructions || DEFAULT_EVENT_CONFIG.instructions,
       };
-      localStorage.setItem("unicarioca_event_config", JSON.stringify(merged));
+      safeStorageSet("unicarioca_event_config", JSON.stringify(merged));
       return merged;
     }
   } catch (error) {
     console.warn("Erro ao buscar config do evento:", error);
   }
 
-  const local = localStorage.getItem("unicarioca_event_config");
+  const local = safeStorageGet("unicarioca_event_config");
   if (local) {
     try {
       return JSON.parse(local) as EventConfig;
-    } catch (e) {
+    } catch {
       return DEFAULT_EVENT_CONFIG;
     }
   }
@@ -386,7 +422,7 @@ export async function getEventConfig(): Promise<EventConfig> {
 }
 
 export async function saveEventConfig(config: EventConfig): Promise<void> {
-  localStorage.setItem("unicarioca_event_config", JSON.stringify(config));
+  safeStorageSet("unicarioca_event_config", JSON.stringify(config));
   try {
     const docRef = doc(db, CONFIG_COLLECTION, CONFIG_EVENT_DOC);
     await setDoc(docRef, config);
@@ -405,15 +441,15 @@ export async function getBookings(): Promise<Booking[]> {
       bookings.push({ id: docSnap.id, ...docSnap.data() } as Booking);
     });
     const sorted = bookings.sort((a, b) => a.id.localeCompare(b.id));
-    localStorage.setItem("unicarioca_bookings", JSON.stringify(sorted));
+    safeStorageSet("unicarioca_bookings", serializeBookingsForCache(sorted));
     return sorted;
   } catch (error) {
     console.warn("Erro ao carregar agendamentos do Firestore, usando local:", error);
-    const local = localStorage.getItem("unicarioca_bookings");
+    const local = safeStorageGet("unicarioca_bookings");
     if (local) {
       try {
         return JSON.parse(local) as Booking[];
-      } catch (e) {
+      } catch {
         return [];
       }
     }
@@ -443,20 +479,6 @@ export async function saveBooking(booking: Omit<Booking, "createdAt"> & { create
     status: booking.status || "agendado"
   };
 
-  const local = localStorage.getItem("unicarioca_bookings");
-  let bookings: Booking[] = [];
-  if (local) {
-    try {
-      bookings = JSON.parse(local) as Booking[];
-    } catch (e) {
-      bookings = [];
-    }
-  }
-  bookings = bookings.filter((b) => b.id !== booking.id);
-  bookings.push(fullBooking);
-  bookings.sort((a, b) => a.id.localeCompare(b.id));
-  localStorage.setItem("unicarioca_bookings", JSON.stringify(bookings));
-
   try {
     const docRef = doc(db, BOOKINGS_COLLECTION, booking.id);
     const firestorePayload = cleanFirestoreData(fullBooking);
@@ -465,26 +487,40 @@ export async function saveBooking(booking: Omit<Booking, "createdAt"> & { create
     console.error("Erro ao salvar agendamento no Firestore:", error);
     throw error;
   }
+
+  const local = safeStorageGet("unicarioca_bookings");
+  let bookings: Booking[] = [];
+  if (local) {
+    try {
+      bookings = JSON.parse(local) as Booking[];
+    } catch {
+      bookings = [];
+    }
+  }
+  bookings = bookings.filter((b) => b.id !== booking.id);
+  bookings.push(fullBooking);
+  bookings.sort((a, b) => a.id.localeCompare(b.id));
+  safeStorageSet("unicarioca_bookings", serializeBookingsForCache(bookings));
 }
 
 export async function deleteBooking(bookingId: string): Promise<void> {
-  const local = localStorage.getItem("unicarioca_bookings");
-  if (local) {
-    try {
-      let bookings = JSON.parse(local) as Booking[];
-      bookings = bookings.filter((b) => b.id !== bookingId);
-      localStorage.setItem("unicarioca_bookings", JSON.stringify(bookings));
-    } catch (e) {
-      console.error(e);
-    }
-  }
-
   try {
     const docRef = doc(db, BOOKINGS_COLLECTION, bookingId);
     await deleteDoc(docRef);
   } catch (error) {
     console.error("Erro ao deletar agendamento no Firestore:", error);
     throw error;
+  }
+
+  const local = safeStorageGet("unicarioca_bookings");
+  if (local) {
+    try {
+      let bookings = JSON.parse(local) as Booking[];
+      bookings = bookings.filter((b) => b.id !== bookingId);
+      safeStorageSet("unicarioca_bookings", serializeBookingsForCache(bookings));
+    } catch (e) {
+      console.error(e);
+    }
   }
 }
 
@@ -500,7 +536,7 @@ export async function cancelBookingWithPassword(
     if (docSnap.exists()) {
       targetBooking = docSnap.data() as Booking;
     } else {
-      const local = localStorage.getItem("unicarioca_bookings");
+      const local = safeStorageGet("unicarioca_bookings");
       if (local) {
         const list = JSON.parse(local) as Booking[];
         targetBooking = list.find(b => b.id === bookingId) || null;
@@ -539,12 +575,12 @@ export async function cancelBookingWithPassword(
 }
 
 export async function saveBookingGrade(bookingId: string, grade: string): Promise<void> {
-  const local = localStorage.getItem("unicarioca_bookings");
+  const local = safeStorageGet("unicarioca_bookings");
   if (local) {
     try {
       let bookings = JSON.parse(local) as Booking[];
       bookings = bookings.map((b) => b.id === bookingId ? { ...b, grade } : b);
-      localStorage.setItem("unicarioca_bookings", JSON.stringify(bookings));
+      safeStorageSet("unicarioca_bookings", serializeBookingsForCache(bookings));
     } catch (e) {
       console.error(e);
     }
@@ -559,12 +595,12 @@ export async function saveBookingGrade(bookingId: string, grade: string): Promis
 }
 
 export async function saveBookingStatus(bookingId: string, status: BookingStatus): Promise<void> {
-  const local = localStorage.getItem("unicarioca_bookings");
+  const local = safeStorageGet("unicarioca_bookings");
   if (local) {
     try {
       let bookings = JSON.parse(local) as Booking[];
       bookings = bookings.map((b) => b.id === bookingId ? { ...b, status } : b);
-      localStorage.setItem("unicarioca_bookings", JSON.stringify(bookings));
+      safeStorageSet("unicarioca_bookings", serializeBookingsForCache(bookings));
     } catch (e) {
       console.error(e);
     }
@@ -587,12 +623,12 @@ export async function saveBookingEvaluation(
     status?: BookingStatus;
   }
 ): Promise<void> {
-  const local = localStorage.getItem("unicarioca_bookings");
+  const local = safeStorageGet("unicarioca_bookings");
   if (local) {
     try {
       let bookings = JSON.parse(local) as Booking[];
       bookings = bookings.map((b) => b.id === bookingId ? { ...b, ...data } : b);
-      localStorage.setItem("unicarioca_bookings", JSON.stringify(bookings));
+      safeStorageSet("unicarioca_bookings", serializeBookingsForCache(bookings));
     } catch (e) {
       console.error(e);
     }

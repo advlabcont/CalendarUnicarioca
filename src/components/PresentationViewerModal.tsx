@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { 
   X, 
   Download, 
@@ -19,17 +19,24 @@ interface PresentationViewerModalProps {
 }
 
 export default function PresentationViewerModal({ booking, onClose }: PresentationViewerModalProps) {
+  const [fileBlobUrl, setFileBlobUrl] = useState<string>("");
+
   const isPdf = booking.presentationFileData?.startsWith("data:application/pdf") || 
                 booking.presentationFileName?.toLowerCase().endsWith(".pdf");
   
   const isImage = booking.presentationFileData?.startsWith("data:image/") ||
                   booking.presentationFileName?.match(/\.(png|jpe?g|webp)$/i);
 
-  const handleOpenInNewTab = () => {
-    if (booking.presentationFileData) {
-      // Create a blob URL for smooth new tab viewing
-      try {
-        const byteCharacters = atob(booking.presentationFileData.split(",")[1]);
+  useEffect(() => {
+    if (!booking.presentationFileData) {
+      setFileBlobUrl("");
+      return;
+    }
+    let url = "";
+    try {
+      const parts = booking.presentationFileData.split(",");
+      if (parts.length > 1) {
+        const byteCharacters = atob(parts[1]);
         const byteNumbers = new Array(byteCharacters.length);
         for (let i = 0; i < byteCharacters.length; i++) {
           byteNumbers[i] = byteCharacters.charCodeAt(i);
@@ -37,15 +44,19 @@ export default function PresentationViewerModal({ booking, onClose }: Presentati
         const byteArray = new Uint8Array(byteNumbers);
         const mimeType = isPdf ? "application/pdf" : "application/octet-stream";
         const blob = new Blob([byteArray], { type: mimeType });
-        const blobUrl = URL.createObjectURL(blob);
-        window.open(blobUrl, "_blank");
-      } catch {
-        window.open(booking.presentationFileData, "_blank");
+        url = URL.createObjectURL(blob);
+        setFileBlobUrl(url);
       }
-    } else if (booking.presentationLink) {
-      window.open(booking.presentationLink, "_blank");
+    } catch {
+      setFileBlobUrl(booking.presentationFileData);
     }
-  };
+
+    return () => {
+      if (url && url.startsWith("blob:")) {
+        URL.revokeObjectURL(url);
+      }
+    };
+  }, [booking.presentationFileData, isPdf]);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/65 backdrop-blur-xs animate-in fade-in duration-200">
@@ -115,7 +126,7 @@ export default function PresentationViewerModal({ booking, onClose }: Presentati
             {booking.presentationFileData && (
               <>
                 <a
-                  href={booking.presentationFileData}
+                  href={fileBlobUrl || booking.presentationFileData}
                   download={booking.presentationFileName || `Apresentacao_${booking.turmaCode || "UniCarioca"}.pdf`}
                   className="btn-pill-navy text-xs py-1.5 px-3.5 inline-flex items-center gap-1.5 shadow-xs"
                 >
@@ -123,13 +134,15 @@ export default function PresentationViewerModal({ booking, onClose }: Presentati
                   Baixar Arquivo PDF
                 </a>
 
-                <button
-                  onClick={handleOpenInNewTab}
+                <a
+                  href={fileBlobUrl || booking.presentationFileData}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="btn-pill-outline text-xs py-1.5 px-3.5 inline-flex items-center gap-1.5 bg-white"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   Abrir em Nova Aba
-                </button>
+                </a>
               </>
             )}
 

@@ -38,7 +38,11 @@ import {
   saveBooking, 
   initializeTeacherPassword, 
   db,
-  TeamMember 
+  TeamMember,
+  safeStorageGet,
+  safeStorageSet,
+  safeStorageRemove,
+  serializeBookingsForCache
 } from "./firebase";
 import { collection, doc, onSnapshot } from "firebase/firestore";
 
@@ -93,7 +97,7 @@ export default function App() {
         });
         const sorted = bookingsList.sort((a, b) => a.id.localeCompare(b.id));
         setBookings(sorted);
-        localStorage.setItem("unicarioca_bookings", JSON.stringify(sorted));
+        safeStorageSet("unicarioca_bookings", serializeBookingsForCache(sorted));
       },
       (error) => {
         console.warn("onSnapshot bookings error, fallback:", error);
@@ -117,7 +121,7 @@ export default function App() {
         } else {
           const sorted = slotsList.sort((a, b) => a.id.localeCompare(b.id));
           setSlots(sorted);
-          localStorage.setItem("unicarioca_slots", JSON.stringify(sorted));
+          safeStorageSet("unicarioca_slots", JSON.stringify(sorted));
           setLoading(false);
         }
       },
@@ -145,7 +149,7 @@ export default function App() {
             instructions: data.instructions || DEFAULT_EVENT_CONFIG.instructions,
           };
           setEventConfig(merged);
-          localStorage.setItem("unicarioca_event_config", JSON.stringify(merged));
+          safeStorageSet("unicarioca_event_config", JSON.stringify(merged));
         }
       },
       (error) => {
@@ -161,7 +165,7 @@ export default function App() {
   }, []);
 
   const handleOpenTeacherArea = () => {
-    const isAuth = sessionStorage.getItem("unicarioca_teacher_auth") === "true";
+    const isAuth = safeStorageGet("unicarioca_teacher_auth", "session") === "true";
     if (isAuth) {
       setView("teacher-dashboard");
     } else {
@@ -189,9 +193,9 @@ export default function App() {
 
     if (studentSearch.trim()) {
       const q = studentSearch.toLowerCase();
-      const matchTime = slot.time.toLowerCase().includes(q);
-      const matchTitle = b && b.projectTitle.toLowerCase().includes(q);
-      const matchMembers = b && b.members.toLowerCase().includes(q);
+      const matchTime = (slot.time || "").toLowerCase().includes(q);
+      const matchTitle = Boolean(b && (b.projectTitle || "").toLowerCase().includes(q));
+      const matchMembers = Boolean(b && (b.members || "").toLowerCase().includes(q));
       return matchTime || matchTitle || matchMembers;
     }
 
@@ -262,8 +266,8 @@ export default function App() {
           allSlots={slots} 
           eventConfig={eventConfig}
           onLogout={() => {
-            sessionStorage.removeItem("unicarioca_teacher_auth");
-            localStorage.removeItem("unicarioca_teacher_auth");
+            safeStorageRemove("unicarioca_teacher_auth", "session");
+            safeStorageRemove("unicarioca_teacher_auth", "local");
             setView("cover");
           }} 
           onRefresh={fetchAllData} 

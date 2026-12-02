@@ -45,11 +45,13 @@ import {
   OFFICIAL_TURMAS,
   Turma,
   resetDefaultTurmaSlots,
-  TeamMember
+  TeamMember,
+  safeStorageRemove
 } from "../firebase";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
+import { triggerSyncPdfDownload } from "../utils/receiptPdf";
 import EvaluationRubricModal from "./EvaluationRubricModal";
 import LivePresentationTimer from "./LivePresentationTimer";
 import UniCariocaLogo from "./UniCariocaLogo";
@@ -148,6 +150,12 @@ export default function TeacherDashboard({
 
   // Modals state
   const [selectedBookingForRubric, setSelectedBookingForRubric] = useState<Booking | null>(null);
+  const [toastNotice, setToastNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  const showNotice = (text: string, type: "success" | "error" = "error") => {
+    setToastNotice({ type, text });
+    setTimeout(() => setToastNotice(null), 4500);
+  };
   const [selectedBookingForTicket, setSelectedBookingForTicket] = useState<Booking | null>(null);
   const [viewingPdfBooking, setViewingPdfBooking] = useState<Booking | null>(null);
 
@@ -228,7 +236,8 @@ export default function TeacherDashboard({
         await deleteBooking(bookingId);
         await onRefresh();
       } catch (err) {
-        alert("Erro ao excluir agendamento.");
+        console.error(err);
+        showNotice("Erro ao excluir agendamento.");
       }
     }
   };
@@ -284,7 +293,8 @@ export default function TeacherDashboard({
         await deleteSlot(slotId);
         await onRefresh();
       } catch (err) {
-        alert("Erro ao excluir vaga.");
+        console.error(err);
+        showNotice("Erro ao excluir vaga.");
       }
     }
   };
@@ -294,10 +304,10 @@ export default function TeacherDashboard({
       try {
         await resetDefaultTurmaSlots();
         await onRefresh();
-        alert("Horários padrão das 5 turmas restaurados com sucesso!");
+        showNotice("Horários padrão das 5 turmas restaurados com sucesso!", "success");
       } catch (e) {
         console.error(e);
-        alert("Erro ao restaurar horários.");
+        showNotice("Erro ao restaurar horários.");
       }
     }
   };
@@ -329,7 +339,8 @@ export default function TeacherDashboard({
       setEditingBooking(null);
       await onRefresh();
     } catch (err) {
-      alert("Erro ao salvar alterações.");
+      console.error(err);
+      showNotice("Erro ao salvar alterações.");
     } finally {
       setEditLoading(false);
     }
@@ -421,7 +432,7 @@ export default function TeacherDashboard({
       XLSX.writeFile(workbook, `UniCarioca_Relatorio_${turmaLabel}_${dateStr}.xlsx`);
     } catch (e) {
       console.error("Erro ao gerar arquivo Excel:", e);
-      alert("Erro ao exportar arquivo Excel. Tente novamente.");
+      showNotice("Erro ao exportar arquivo Excel. Tente novamente.");
     }
   };
 
@@ -481,10 +492,15 @@ export default function TeacherDashboard({
         }
       });
 
-      doc.save(`UniCarioca_Apresentacoes_${selectedTurmaFilter}_${new Date().toISOString().slice(0, 10)}.pdf`);
+      const filename = `UniCarioca_Apresentacoes_${selectedTurmaFilter}_${new Date().toISOString().slice(0, 10)}.pdf`;
+      const pdfBlob = new Blob([doc.output("arraybuffer")], { type: "application/pdf" });
+      const blobUrl = URL.createObjectURL(pdfBlob);
+      triggerSyncPdfDownload(blobUrl, filename);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+      showNotice("Relatório PDF exportado com sucesso!", "success");
     } catch (e) {
       console.error(e);
-      alert("Erro ao exportar PDF.");
+      showNotice("Erro ao exportar PDF.");
     }
   };
 
@@ -513,9 +529,10 @@ export default function TeacherDashboard({
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
     } catch (e) {
       console.error(e);
-      alert("Erro ao exportar planilha.");
+      showNotice("Erro ao exportar planilha.");
     }
   };
 
@@ -596,7 +613,8 @@ export default function TeacherDashboard({
           <div className="flex items-center gap-2">
             <button
               onClick={() => {
-                sessionStorage.removeItem("unicarioca_teacher_auth");
+                safeStorageRemove("unicarioca_teacher_auth", "session");
+                safeStorageRemove("unicarioca_teacher_auth", "local");
                 onLogout();
               }}
               className="btn-pill-outline bg-transparent border-white/20 text-[#CBD4E8] hover:text-white hover:border-white/40 text-xs py-1.5 px-3.5"
@@ -608,6 +626,28 @@ export default function TeacherDashboard({
           </div>
         </div>
       </header>
+
+      {toastNotice && (
+        <div className="max-w-7xl w-full mx-auto px-6 pt-3">
+          <div
+            className={`px-4 py-2.5 rounded-xl border text-xs font-semibold flex items-center justify-between gap-2 ${
+              toastNotice.type === "success"
+                ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                : "bg-[#FDECEA] border-[#D0201A]/30 text-[#A3140F]"
+            }`}
+          >
+            <span>{toastNotice.text}</span>
+            <button
+              type="button"
+              onClick={() => setToastNotice(null)}
+              className="opacity-70 hover:opacity-100 cursor-pointer"
+              aria-label="Fechar aviso"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Turma Switcher Bar (UniCarioca 5 Turmas selector) */}
       <section className="bg-white border-b border-[#DFE4EE] px-6 py-3 shadow-xs">

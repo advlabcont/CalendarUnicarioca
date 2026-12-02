@@ -117,16 +117,21 @@ export default function BookingModal({ slotId, slotTime, turma, onClose, onConfi
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // Check size (max 750 KB for safe Firestore document storage and instant loading)
-    if (file.size > 750 * 1024) {
-      setUploadError("O arquivo PDF para anexo direto deve ter até 750 KB. Para apresentações maiores, cole o link (Google Drive, Canva ou OneDrive) no campo acima.");
+    // Check size (max 600 KB raw -> ~800 KB base64, safely under Firestore 1 MiB document limit)
+    if (file.size > 600 * 1024) {
+      setUploadError("O arquivo para anexo direto deve ter até 600 KB. Para apresentações maiores, cole o link (Google Drive, Canva ou OneDrive) no campo acima.");
       return;
     }
 
     const reader = new FileReader();
     reader.onload = () => {
+      const dataUrl = typeof reader.result === "string" ? reader.result : "";
+      if (dataUrl.length > 900000) {
+        setUploadError("O arquivo codificado excede o limite de armazenamento direto. Cole o link da apresentação no campo acima.");
+        return;
+      }
       setPresentationFileName(file.name);
-      setPresentationFileData(reader.result as string);
+      setPresentationFileData(dataUrl);
     };
     reader.onerror = () => {
       setUploadError("Erro ao processar o arquivo. Tente novamente.");
@@ -570,7 +575,7 @@ export default function BookingModal({ slotId, slotTime, turma, onClose, onConfi
             <div className="space-y-1 pt-1">
               <label className="text-[11px] text-[#66728C] font-semibold flex items-center gap-1">
                 <Upload className="w-3 h-3 text-[#D0201A]" />
-                Ou Anexar Arquivo da Apresentação (.pdf - até 750 KB):
+                Ou Anexar Arquivo da Apresentação (.pdf - até 600 KB):
               </label>
 
               {presentationFileName ? (
